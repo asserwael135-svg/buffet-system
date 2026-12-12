@@ -1,9 +1,9 @@
 let currentUser = null;
 let selectedKioskItemId = null;
+let selectedKioskIsPersonal = false;
 let selectedKioskCategory = 'ALL';
 let currentGuestOrderId = null;
 
-// حالة درجات السكر المؤقتة أثناء الإضافة أو التعديل
 let addSugarBuilderState = { all: [...DEFAULT_SUGAR_OPTIONS], selected: [...DEFAULT_SUGAR_OPTIONS] };
 let editSugarBuilderState = { all: [...DEFAULT_SUGAR_OPTIONS], selected: [...DEFAULT_SUGAR_OPTIONS] };
 
@@ -13,8 +13,33 @@ const AVAILABLE_EMOJIS = [
     '🍫', '🧋', '🧉', '🫖', '🥐', '🥪',
     '🍰', '🍪', '🍩', '🥨', '🧁', '🥗',
     '🍔', '🍕', '🍟', '🌮', '🌯', '🍿',
-    '🍦', '🍯', '🥜', '🍎', '🍇', '🍽️'
+    '🍦', '🍯', '🥜', '🍎', '🍇', '⭐'
 ];
+
+function getRoleLabel(role) {
+    const labels = {
+        super_admin: 'Super Admin (مدير عام)',
+        manager: 'Admin (مدير بوفيه)',
+        admin: 'Admin (مدير بوفيه)',
+        manager_employee: 'Manager Employee (موظف بصلاحيات مدير)',
+        buffet: 'Buffet (عامل بوفيه)',
+        general_employee: 'General Employee (موظف متنقل)',
+        employee: 'Employee (موظف)'
+    };
+    return labels[role] || role;
+}
+
+function isAdminLikeRole(role) {
+    return role === 'super_admin' || role === 'manager' || role === 'admin' || role === 'manager_employee';
+}
+
+function canManageUsersRole(role) {
+    return role === 'super_admin' || role === 'manager' || role === 'admin';
+}
+
+function canOrderKioskRole(role) {
+    return role !== 'buffet';
+}
 
 function isImageIcon(icon) {
     return typeof icon === 'string' && icon.startsWith('data:image');
@@ -39,19 +64,36 @@ document.addEventListener('DOMContentLoaded', () => {
         guestBuffetSelect.innerHTML = BUFFETS.map(b => `<option value="${b}">بوفيه ${b}</option>`).join('');
     }
 
-    if (currentUser.role === 'employee') {
-        document.getElementById('userRoleTitle').textContent = 'موظف - ' + currentUser.dept;
+    const kioskTargetBuffet = document.getElementById('kioskTargetBuffet');
+    if (kioskTargetBuffet) {
+        kioskTargetBuffet.innerHTML = BUFFETS.map(b => `<option value="${b}" ${b === currentUser.buffet ? 'selected' : ''}>بوفيه ${b}</option>`).join('');
+    }
+
+    const role = currentUser.role;
+
+    if (role === 'buffet') {
+        document.getElementById('userRoleTitle').textContent = `${getRoleLabel(role)} - (${currentUser.buffet})`;
+        document.getElementById('viewBuffet').classList.remove('hidden');
+        renderBuffetQueue();
+    } else if (role === 'employee' || role === 'general_employee') {
+        const subTitle = role === 'general_employee' ? `${getRoleLabel(role)} - ${currentUser.dept}` : `${getRoleLabel(role)} - ${currentUser.dept} (${currentUser.buffet})`;
+        document.getElementById('userRoleTitle').textContent = subTitle;
+
+        // حذف قسم طلب الزيارة للموظفين العاديين والمتنقلين
         const guestSection = document.getElementById('guestRequestSection');
         if (guestSection) guestSection.remove();
 
+        // إظهار اختيار البوفيه/الموقع للـ General Employee فقط
+        if (role === 'general_employee') {
+            const targetWrap = document.getElementById('kioskBuffetSelectorWrapper');
+            if (targetWrap) targetWrap.classList.remove('hidden');
+        }
+
         document.getElementById('viewKiosk').classList.remove('hidden');
         renderKiosk();
-    } else if (currentUser.role === 'buffet') {
-        document.getElementById('userRoleTitle').textContent = 'عامل بوفيه (' + currentUser.buffet + ')';
-        document.getElementById('viewBuffet').classList.remove('hidden');
-        renderBuffetQueue();
-    } else if (currentUser.role === 'super_admin' || currentUser.role === 'manager') {
-        document.getElementById('userRoleTitle').textContent = currentUser.role === 'super_admin' ? 'مدير عام (Super)' : `مدير (${currentUser.buffet})`;
+    } else if (isAdminLikeRole(role)) {
+        const siteLabel = role === 'super_admin' ? '' : ` - (${currentUser.buffet})`;
+        document.getElementById('userRoleTitle').textContent = `${getRoleLabel(role)}${siteLabel}`;
         
         const guestSection = document.getElementById('guestRequestSection');
         if (guestSection) guestSection.classList.remove('hidden');
@@ -67,10 +109,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.addEventListener('storage', () => {
-    orders = JSON.parse(localStorage.getItem('buffet_orders_v10')) || [];
-    employees = JSON.parse(localStorage.getItem('buffet_emp_v10')) || [];
-    menuItems = JSON.parse(localStorage.getItem('buffet_menu_v10')) || [];
-    categories = JSON.parse(localStorage.getItem('buffet_categories_v10')) || [];
+    orders = JSON.parse(localStorage.getItem('buffet_orders_v11')) || [];
+    employees = JSON.parse(localStorage.getItem('buffet_emp_v11')) || [];
+    menuItems = JSON.parse(localStorage.getItem('buffet_menu_v11')) || [];
+    personalMenuItems = JSON.parse(localStorage.getItem('buffet_personal_menu_v11')) || [];
+    categories = JSON.parse(localStorage.getItem('buffet_categories_v11')) || [];
     updateUI();
 });
 
@@ -78,27 +121,31 @@ setInterval(() => {
     const guestModalOpen = document.getElementById('guestOrderModal') && !document.getElementById('guestOrderModal').classList.contains('hidden');
     const editMenuOpen = document.getElementById('editMenuModal') && !document.getElementById('editMenuModal').classList.contains('hidden');
     const editUserOpen = document.getElementById('editUserModal') && !document.getElementById('editUserModal').classList.contains('hidden');
-    if (guestModalOpen || editMenuOpen || editUserOpen) return;
+    const personalOpen = document.getElementById('personalDrinkModal') && !document.getElementById('personalDrinkModal').classList.contains('hidden');
+    if (guestModalOpen || editMenuOpen || editUserOpen || personalOpen) return;
     
-    orders = JSON.parse(localStorage.getItem('buffet_orders_v10')) || [];
-    employees = JSON.parse(localStorage.getItem('buffet_emp_v10')) || [];
-    menuItems = JSON.parse(localStorage.getItem('buffet_menu_v10')) || [];
-    categories = JSON.parse(localStorage.getItem('buffet_categories_v10')) || [];
+    orders = JSON.parse(localStorage.getItem('buffet_orders_v11')) || [];
+    employees = JSON.parse(localStorage.getItem('buffet_emp_v11')) || [];
+    menuItems = JSON.parse(localStorage.getItem('buffet_menu_v11')) || [];
+    personalMenuItems = JSON.parse(localStorage.getItem('buffet_personal_menu_v11')) || [];
+    categories = JSON.parse(localStorage.getItem('buffet_categories_v11')) || [];
     updateUI();
 }, 2000);
 
 function updateUI() {
     if (!currentUser) return;
-    if (currentUser.role === 'employee' || currentUser.role === 'super_admin' || currentUser.role === 'manager') {
+    if (canOrderKioskRole(currentUser.role)) {
         renderKiosk();
         renderMyOrders();
         renderOrderHistory();
     }
     if (currentUser.role === 'buffet') renderBuffetQueue();
-    if (currentUser.role === 'super_admin' || currentUser.role === 'manager') {
+    if (isAdminLikeRole(currentUser.role)) {
         renderManagerDashboard();
-        if (currentUser.role === 'super_admin') {
+        if (canManageUsersRole(currentUser.role)) {
             renderUsersList();
+        }
+        if (currentUser.role === 'super_admin') {
             renderManagerCategories();
             renderManagerMenu();
         }
@@ -107,7 +154,76 @@ function updateUI() {
 
 function logout() { sessionStorage.removeItem('currentUser'); window.location.href = 'index.html'; }
 
-/* ================= شاشة الموظف والطلب (مقسمة بالتصنيفات) ================= */
+/* ================= المشروبات الخاصة لكل موظف ================= */
+function getMyPersonalDrinks() {
+    if (!currentUser) return [];
+    return personalMenuItems.filter(p => p.ownerFp === currentUser.fingerprint);
+}
+
+function openPersonalDrinkModal() {
+    document.getElementById('personalMName').value = '';
+    document.getElementById('personalMPrice').value = 0;
+    document.getElementById('personalMHasSugar').checked = true;
+    document.getElementById('personalMHasMilk').checked = true;
+
+    const fileInput = document.getElementById('personalMImageFile');
+    if (fileInput) fileInput.value = '';
+    const preview = document.getElementById('personalImagePreview');
+    if (preview) preview.innerHTML = '🖼️';
+
+    switchIconInputMode('personal', 'emoji');
+    renderEmojiPicker('personalEmojiPicker', 'personalMIcon', '⭐');
+    document.getElementById('personalDrinkModal').classList.remove('hidden');
+}
+
+function closePersonalDrinkModal() {
+    document.getElementById('personalDrinkModal').classList.add('hidden');
+}
+
+function handleAddPersonalDrink(e) {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    const name = document.getElementById('personalMName').value.trim();
+    const price = Number(document.getElementById('personalMPrice').value) || 0;
+    const icon = document.getElementById('personalMIcon').value || '⭐';
+    const hasSugar = document.getElementById('personalMHasSugar').checked;
+    const hasMilk = document.getElementById('personalMHasMilk').checked;
+
+    const newItem = {
+        id: Date.now(),
+        ownerFp: currentUser.fingerprint,
+        name,
+        category: 'مشروباتي الخاصة',
+        price,
+        icon,
+        hasSugar,
+        sugarOptions: hasSugar ? [...DEFAULT_SUGAR_OPTIONS] : [],
+        hasMilk
+    };
+
+    personalMenuItems.push(newItem);
+    saveData();
+    closePersonalDrinkModal();
+    selectedKioskItemId = newItem.id;
+    selectedKioskIsPersonal = true;
+    alert('⭐ تم إضافة مشروبك الخاص بنجاح! (سيظهر في حسابك أنت فقط)');
+    updateUI();
+}
+
+function deletePersonalDrink(e, id) {
+    e.stopPropagation();
+    if (!confirm('حذف هذا المشروب من قائمة مشروباتك الخاصة؟')) return;
+    personalMenuItems = personalMenuItems.filter(p => !(p.id === id && p.ownerFp === currentUser.fingerprint));
+    if (selectedKioskIsPersonal && selectedKioskItemId === id) {
+        selectedKioskItemId = null;
+        selectedKioskIsPersonal = false;
+    }
+    saveData();
+    updateUI();
+}
+
+/* ================= شاشة الموظف والطلب (مقسمة بالتصنيفات + المشروبات الخاصة) ================= */
 function switchKioskTab(tabName) {
     const tabActive = document.getElementById('tabActive');
     const tabHistory = document.getElementById('tabHistory');
@@ -142,11 +258,19 @@ function renderKiosk() {
     const grid = document.getElementById('kioskItemsGrid');
     if (!grid || !tabsContainer) return;
 
+    const myPersonal = getMyPersonalDrinks();
+
     // أزرار فلترة التصنيفات
     const allCats = [
         { name: 'ALL', icon: '🍽️', label: 'الكل' },
+        ...(myPersonal.length > 0 ? [{ name: 'PERSONAL', icon: '⭐', label: 'مشروباتي الخاصة' }] : []),
         ...categories.map(c => ({ name: c.name, icon: c.icon, label: c.name }))
     ];
+
+    if (selectedKioskCategory === 'PERSONAL' && myPersonal.length === 0) {
+        selectedKioskCategory = 'ALL';
+    }
+
     tabsContainer.innerHTML = allCats.map(c => {
         const active = selectedKioskCategory === c.name;
         return `
@@ -156,63 +280,97 @@ function renderKiosk() {
         </button>`;
     }).join('');
 
-    // تجميع الأصناف تحت التصنيفات
     grid.innerHTML = '';
-    const targetCategories = selectedKioskCategory === 'ALL' ? categories : categories.filter(c => c.name === selectedKioskCategory);
 
-    targetCategories.forEach(cat => {
-        const catItems = menuItems.filter(m => (m.category || 'مشروبات ساخنة') === cat.name);
-        if (catItems.length === 0) return;
+    // 1. قسم مشروباتي الخاصة (يظهر للموظف صاحبها فقط)
+    if (myPersonal.length > 0 && (selectedKioskCategory === 'ALL' || selectedKioskCategory === 'PERSONAL')) {
+        const pSection = document.createElement('div');
+        pSection.className = 'space-y-2.5';
+        pSection.innerHTML = `<h3 class="font-black text-sm text-amber-800 flex items-center justify-between bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200"><span>⭐ مشروباتي الخاصة (تظهر لك فقط)</span> <span class="text-[11px] text-amber-600">(${myPersonal.length})</span></h3>`;
 
-        const section = document.createElement('div');
-        section.className = 'space-y-2.5';
-        section.innerHTML = `<h3 class="font-black text-sm text-slate-700 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100">${renderIconHtml(cat.icon, 'w-6 h-6')} <span>${cat.name}</span> <span class="text-[11px] text-slate-400">(${catItems.length})</span></h3>`;
+        const pRow = document.createElement('div');
+        pRow.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
 
-        const itemsRow = document.createElement('div');
-        itemsRow.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
-
-        catItems.forEach(item => {
-            const isSelected = selectedKioskItemId === item.id;
+        myPersonal.forEach(item => {
+            const isSelected = selectedKioskIsPersonal && selectedKioskItemId === item.id;
             const card = document.createElement('div');
-            card.onclick = () => { selectedKioskItemId = item.id; renderKiosk(); };
-            card.className = `cursor-pointer p-4 rounded-2xl border text-center transition-all flex flex-col justify-center ${
-                isSelected ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-200 font-bold shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'
+            card.onclick = () => { selectedKioskItemId = item.id; selectedKioskIsPersonal = true; renderKiosk(); };
+            card.className = `relative cursor-pointer p-4 rounded-2xl border text-center transition-all flex flex-col justify-center ${
+                isSelected ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-200 font-bold shadow-md' : 'bg-amber-50/40 border-amber-200 hover:bg-amber-50'
             }`;
-            card.innerHTML = `${buildKioskItemVisual(item.icon)}<div class="text-sm text-slate-800">${item.name}</div><div class="text-[11px] text-slate-400 font-bold mt-0.5">${item.price} ج.م</div>`;
-            itemsRow.appendChild(card);
+            card.innerHTML = `
+                <button type="button" onclick="deletePersonalDrink(event, ${item.id})" class="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-red-100 hover:bg-red-500 text-red-600 hover:text-white text-xs font-black flex items-center justify-center transition-all" title="حذف">&times;</button>
+                ${buildKioskItemVisual(item.icon)}
+                <div class="text-sm text-slate-800">${item.name}</div>
+                <div class="text-[11px] text-amber-700 font-bold mt-0.5">${item.price > 0 ? item.price + ' ج.م' : 'مشروب خاص'}</div>
+            `;
+            pRow.appendChild(card);
         });
 
-        section.appendChild(itemsRow);
-        grid.appendChild(section);
-    });
+        pSection.appendChild(pRow);
+        grid.appendChild(pSection);
+    }
 
-    // أي أصناف بدون تصنيف معروف
-    if (selectedKioskCategory === 'ALL') {
-        const knownNames = categories.map(c => c.name);
-        const uncategorized = menuItems.filter(m => !knownNames.includes(m.category));
-        if (uncategorized.length > 0) {
+    // 2. الأصناف العامة مقسمة تحت التصنيفات
+    if (selectedKioskCategory !== 'PERSONAL') {
+        const targetCategories = selectedKioskCategory === 'ALL' ? categories : categories.filter(c => c.name === selectedKioskCategory);
+
+        targetCategories.forEach(cat => {
+            const catItems = menuItems.filter(m => (m.category || 'مشروبات ساخنة') === cat.name);
+            if (catItems.length === 0) return;
+
             const section = document.createElement('div');
             section.className = 'space-y-2.5';
-            section.innerHTML = `<h3 class="font-black text-sm text-slate-700 bg-slate-50 px-3 py-1.5 rounded-xl">🍽️ أصناف أخرى</h3>`;
+            section.innerHTML = `<h3 class="font-black text-sm text-slate-700 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100">${renderIconHtml(cat.icon, 'w-6 h-6')} <span>${cat.name}</span> <span class="text-[11px] text-slate-400">(${catItems.length})</span></h3>`;
+
             const itemsRow = document.createElement('div');
             itemsRow.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
-            uncategorized.forEach(item => {
-                const isSelected = selectedKioskItemId === item.id;
+
+            catItems.forEach(item => {
+                const isSelected = !selectedKioskIsPersonal && selectedKioskItemId === item.id;
                 const card = document.createElement('div');
-                card.onclick = () => { selectedKioskItemId = item.id; renderKiosk(); };
+                card.onclick = () => { selectedKioskItemId = item.id; selectedKioskIsPersonal = false; renderKiosk(); };
                 card.className = `cursor-pointer p-4 rounded-2xl border text-center transition-all flex flex-col justify-center ${
                     isSelected ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-200 font-bold shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'
                 }`;
                 card.innerHTML = `${buildKioskItemVisual(item.icon)}<div class="text-sm text-slate-800">${item.name}</div><div class="text-[11px] text-slate-400 font-bold mt-0.5">${item.price} ج.م</div>`;
                 itemsRow.appendChild(card);
             });
+
             section.appendChild(itemsRow);
             grid.appendChild(section);
+        });
+
+        if (selectedKioskCategory === 'ALL') {
+            const knownNames = categories.map(c => c.name);
+            const uncategorized = menuItems.filter(m => !knownNames.includes(m.category));
+            if (uncategorized.length > 0) {
+                const section = document.createElement('div');
+                section.className = 'space-y-2.5';
+                section.innerHTML = `<h3 class="font-black text-sm text-slate-700 bg-slate-50 px-3 py-1.5 rounded-xl">🍽️ أصناف أخرى</h3>`;
+                const itemsRow = document.createElement('div');
+                itemsRow.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
+                uncategorized.forEach(item => {
+                    const isSelected = !selectedKioskIsPersonal && selectedKioskItemId === item.id;
+                    const card = document.createElement('div');
+                    card.onclick = () => { selectedKioskItemId = item.id; selectedKioskIsPersonal = false; renderKiosk(); };
+                    card.className = `cursor-pointer p-4 rounded-2xl border text-center transition-all flex flex-col justify-center ${
+                        isSelected ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-200 font-bold shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`;
+                    card.innerHTML = `${buildKioskItemVisual(item.icon)}<div class="text-sm text-slate-800">${item.name}</div><div class="text-[11px] text-slate-400 font-bold mt-0.5">${item.price} ج.م</div>`;
+                    itemsRow.appendChild(card);
+                });
+                section.appendChild(itemsRow);
+                grid.appendChild(section);
+            }
         }
     }
 
-    // تحديث اختيارات السكر والحليب بناءً على الصنف المختار
-    const selectedItem = menuItems.find(m => m.id === selectedKioskItemId);
+    // تحديث اختيارات السكر والحليب بناءً على الصنف المختار (عام أو خاص)
+    const selectedItem = selectedKioskIsPersonal
+        ? myPersonal.find(m => m.id === selectedKioskItemId)
+        : menuItems.find(m => m.id === selectedKioskItemId);
+
     const sugarWrap = document.getElementById('kioskSugarWrapper');
     const milkWrap = document.getElementById('kioskMilkWrapper');
     const optionsRow = document.getElementById('kioskOptionsRow');
@@ -246,7 +404,12 @@ function handleEmployeeOrder(e) {
     e.preventDefault();
     if (!selectedKioskItemId) return alert('برجاء اختيار الصنف أولاً!');
     
-    const item = menuItems.find(m => m.id === selectedKioskItemId);
+    const item = selectedKioskIsPersonal
+        ? getMyPersonalDrinks().find(m => m.id === selectedKioskItemId)
+        : menuItems.find(m => m.id === selectedKioskItemId);
+
+    if (!item) return alert('برجاء اختيار الصنف أولاً!');
+
     const allowSugar = item.hasSugar !== false;
     const allowMilk = item.hasMilk !== false;
 
@@ -258,13 +421,20 @@ function handleEmployeeOrder(e) {
     if (allowMilk) detailsParts.push(milkVal);
     const detailsText = detailsParts.length > 0 ? detailsParts.join(' - ') : 'بدون إضافات';
 
+    // تحديد البوفيه المستهدف (للـ General Employee يأخذه من القائمة المختارة)
+    let targetBuffet = currentUser.buffet;
+    if (currentUser.role === 'general_employee') {
+        const targetSel = document.getElementById('kioskTargetBuffet');
+        if (targetSel && targetSel.value) targetBuffet = targetSel.value;
+    }
+
     const newOrder = {
         id: Date.now(),
         employee: currentUser.name,
         dept: currentUser.dept,
-        buffet: currentUser.buffet,
-        category: item.category || 'عام',
-        item: item.name,
+        buffet: targetBuffet,
+        category: selectedKioskIsPersonal ? 'مشروب خاص ⭐' : (item.category || 'عام'),
+        item: selectedKioskIsPersonal ? `${item.name} ⭐` : item.name,
         price: item.price,
         sugarVal: sugarVal,
         milkVal: milkVal,
@@ -278,13 +448,14 @@ function handleEmployeeOrder(e) {
     orders.unshift(newOrder);
     saveData();
     selectedKioskItemId = null;
+    selectedKioskIsPersonal = false;
     document.getElementById('kioskNotes').value = '';
     switchKioskTab('active');
     updateUI();
 }
 
 function sendGuestAlert() {
-    if (currentUser.role !== 'super_admin' && currentUser.role !== 'manager') return;
+    if (!isAdminLikeRole(currentUser.role)) return;
 
     const selectedBuffet = document.getElementById('guestBuffet').value;
     const newAlert = {
@@ -326,7 +497,13 @@ function renderMyOrders() {
         
         return `
         <div class="bg-white border ${o.isGuest ? 'border-red-300' : 'border-slate-200'} rounded-2xl p-4 shadow-sm space-y-3">
-            <div class="flex justify-between items-center"><span class="font-black ${o.isGuest ? 'text-red-600' : 'text-slate-800'}">${o.isGuest ? 'طلب ضيافة' : o.item}</span><span class="text-xs text-slate-400">${o.time}</span></div>
+            <div class="flex justify-between items-center">
+                <div>
+                    <span class="font-black ${o.isGuest ? 'text-red-600' : 'text-slate-800'}">${o.isGuest ? 'طلب ضيافة' : o.item}</span>
+                    <span class="block text-[10px] font-bold text-indigo-600">بوفيه: ${o.buffet}</span>
+                </div>
+                <span class="text-xs text-slate-400">${o.time}</span>
+            </div>
             <div class="flex items-center justify-center gap-2 p-2 rounded-xl text-xs ${statusColor}"><i class="fas ${icon}"></i> ${o.status}</div>
             ${isReady && !o.isGuest ? `<button onclick="confirmReceipt(${o.id})" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-sm">تم الاستلام ✅</button>` : ''}
         </div>`;
@@ -347,7 +524,10 @@ function renderOrderHistory() {
         <div class="bg-white border border-slate-200 rounded-xl p-3 flex justify-between items-center mb-2">
             <div class="flex items-center gap-3">
                 <div class="bg-emerald-50 text-emerald-600 w-8 h-8 rounded-full flex items-center justify-center"><i class="fas fa-check"></i></div>
-                <div class="flex flex-col"><span class="font-bold text-slate-800 text-sm">${o.item}</span></div>
+                <div class="flex flex-col">
+                    <span class="font-bold text-slate-800 text-sm">${o.item}</span>
+                    <span class="text-[10px] text-slate-400">بوفيه: ${o.buffet}</span>
+                </div>
             </div>
             <div class="flex flex-col items-end"><span class="text-xs font-bold text-emerald-600">${o.price} ج.م</span><span class="text-[10px] text-slate-400">${o.time}</span></div>
         </div>
@@ -533,20 +713,31 @@ function submitGuestOrder() {
     updateUI();
 }
 
-/* ================= شاشة المدير وإدارة المنيو والتصنيفات ================= */
+/* ================= شاشة الإدارة وصلاحيات الأدوار ================= */
 function setupManagerUI() {
     const buffetOptions = BUFFETS.map(b => `<option value="${b}">بوفيه ${b}</option>`).join('');
     const addBuffetSelect = document.getElementById('addUBuffet');
     const editBuffetSelect = document.getElementById('editUBuffet');
     if (addBuffetSelect) addBuffetSelect.innerHTML = buffetOptions;
     if (editBuffetSelect) editBuffetSelect.innerHTML = `<option value="الكل">الكل</option>` + buffetOptions;
-    
-    if (currentUser.role === 'manager') {
+
+    const role = currentUser.role;
+
+    if (role === 'manager_employee') {
+        // Manager Employee: نفس صلاحيات الـ Admin ما عدا إدارة المستخدمين (وإدارة المنيو للسوبر أدمن فقط)
         ['mgrTabUsers', 'managerUsersContent', 'mgrTabMenu', 'managerMenuContent'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.remove();
         });
-    } else if (currentUser.role === 'super_admin') {
+    } else if (role === 'manager' || role === 'admin') {
+        // Admin (مدير بوفيه): يدير الإحصائيات + المستخدمين، لكن بدون إدارة المنيو والتصنيفات وبدون إنشاء Super Admin
+        ['mgrTabMenu', 'managerMenuContent'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        });
+        document.querySelectorAll('.super-only').forEach(el => el.remove());
+        if (addBuffetSelect) addBuffetSelect.value = currentUser.buffet;
+    } else if (role === 'super_admin') {
         renderCategoryDropdowns();
         renderManagerCategories();
         renderEmojiPicker('catEmojiPicker', 'newCatIcon', '🍽️');
@@ -573,7 +764,7 @@ function switchManagerTab(tabName) {
     if (activeContent) activeContent.classList.remove('hidden');
 }
 
-/* === التبديل بين الإيموجي ورفع صورة من الجهاز (للتصنيفات والأصناف) === */
+/* === التبديل بين الإيموجي ورفع صورة من الجهاز === */
 function switchIconInputMode(prefix, mode) {
     const emojiBtn = document.getElementById(`${prefix}ModeEmojiBtn`);
     const imageBtn = document.getElementById(`${prefix}ModeImageBtn`);
@@ -613,7 +804,6 @@ function handleIconFileUpload(event, targetInputId, previewContainerId) {
     reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-            // تصغير وضغط الصورة تلقائياً لتعمل بسلاسة داخل المتصفح
             const MAX_SIZE = 180;
             let width = img.width;
             let height = img.height;
@@ -684,7 +874,6 @@ function handleAddCategory(e) {
     categories.push({ id: Date.now(), name, icon });
     saveData();
 
-    // إعادة ضبط نموذج التصنيف
     document.getElementById('newCatName').value = '';
     const fileInput = document.getElementById('catImageFile');
     if (fileInput) fileInput.value = '';
@@ -995,7 +1184,7 @@ function deleteMenuItem(id) {
     if (currentUser.role !== 'super_admin') return;
     if (confirm('هل أنت متأكد من حذف هذا الصنف من المنيو؟')) {
         menuItems = menuItems.filter(m => m.id !== id);
-        if (selectedKioskItemId === id) selectedKioskItemId = null;
+        if (!selectedKioskIsPersonal && selectedKioskItemId === id) selectedKioskItemId = null;
         saveData();
         updateUI();
     }
@@ -1025,49 +1214,64 @@ function renderManagerDashboard() {
 
 function handleCreateUser(e) {
     e.preventDefault();
-    if (currentUser.role !== 'super_admin') return; 
+    if (!canManageUsersRole(currentUser.role)) return; 
     const fp = document.getElementById('addUFingerprint').value.trim();
     if (employees.some(emp => emp.fingerprint === fp)) { return alert('هذه البصمة مسجلة مسبقاً!'); }
+
+    const chosenRole = document.getElementById('addURole').value;
+    if (currentUser.role !== 'super_admin' && (chosenRole === 'super_admin' || chosenRole === 'manager' || chosenRole === 'admin')) {
+        return alert('ليس لديك صلاحية إنشاء حساب مدير!');
+    }
 
     const newUser = {
         name: document.getElementById('addUName').value.trim(),
         dept: document.getElementById('addUDept').value.trim(),
         fingerprint: fp,
         password: document.getElementById('addUPassword').value,
-        role: document.getElementById('addURole').value,
+        role: chosenRole,
         buffet: document.getElementById('addUBuffet').value
     };
     employees.push(newUser);
     saveData();
     e.target.reset();
+    if (currentUser.role !== 'super_admin') {
+        document.getElementById('addUBuffet').value = currentUser.buffet;
+    }
     alert('تم إضافة الحساب بنجاح!');
     updateUI();
 }
 
 function renderUsersList() {
     const list = document.getElementById('managerUsersTableList');
-    if (!list || currentUser.role !== 'super_admin') return; 
+    if (!list || !canManageUsersRole(currentUser.role)) return; 
 
     list.innerHTML = employees.map(e => {
-        let roleAr = e.role === 'super_admin' ? 'مدير عام' : (e.role === 'manager' ? 'مدير' : (e.role === 'buffet' ? 'عامل بوفيه' : 'موظف'));
+        const isTargetProtected = currentUser.role !== 'super_admin' && (e.role === 'super_admin' || e.role === 'manager' || e.role === 'admin');
         return `
         <tr class="border-b hover:bg-slate-50">
             <td class="p-3 font-bold">${e.name} <span class="block text-[10px] text-slate-400">${e.dept}</span></td>
             <td class="p-3 text-xs">بصمة: ${e.fingerprint} <br> باسورد: ${e.password}</td>
-            <td class="p-3 font-bold text-indigo-600 text-xs">${roleAr}</td>
+            <td class="p-3 font-bold text-indigo-600 text-xs">${getRoleLabel(e.role)}</td>
             <td class="p-3 text-xs">${e.buffet}</td>
             <td class="p-3 flex items-center gap-1.5">
-                <button onclick="openEditUserModal('${e.fingerprint}')" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded text-xs font-bold">تعديل</button>
-                ${e.fingerprint !== currentUser.fingerprint ? `<button onclick="deleteUser('${e.fingerprint}')" class="bg-red-100 hover:bg-red-200 text-red-600 px-2.5 py-1 rounded text-xs font-bold">حذف</button>` : ''}
+                ${isTargetProtected
+                    ? `<span class="text-[11px] text-slate-400 font-bold">مقيد</span>`
+                    : `<button onclick="openEditUserModal('${e.fingerprint}')" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded text-xs font-bold">تعديل</button>
+                       ${e.fingerprint !== currentUser.fingerprint ? `<button onclick="deleteUser('${e.fingerprint}')" class="bg-red-100 hover:bg-red-200 text-red-600 px-2.5 py-1 rounded text-xs font-bold">حذف</button>` : ''}`
+                }
             </td>
         </tr>`;
     }).join('');
 }
 
 function openEditUserModal(fp) {
-    if (currentUser.role !== 'super_admin') return;
+    if (!canManageUsersRole(currentUser.role)) return;
     const emp = employees.find(e => e.fingerprint === fp);
     if (!emp) return;
+
+    if (currentUser.role !== 'super_admin' && (emp.role === 'super_admin' || emp.role === 'manager' || emp.role === 'admin')) {
+        return alert('ليس لديك صلاحية تعديل هذا الحساب!');
+    }
 
     document.getElementById('editUOrigFp').value = emp.fingerprint;
     document.getElementById('editUName').value = emp.name;
@@ -1086,7 +1290,7 @@ function closeEditUserModal() {
 
 function saveEditedUser(e) {
     e.preventDefault();
-    if (currentUser.role !== 'super_admin') return;
+    if (!canManageUsersRole(currentUser.role)) return;
 
     const origFp = document.getElementById('editUOrigFp').value;
     const newFp = document.getElementById('editUFingerprint').value.trim();
@@ -1098,11 +1302,16 @@ function saveEditedUser(e) {
     const emp = employees.find(e => e.fingerprint === origFp);
     if (!emp) return;
 
+    const chosenRole = document.getElementById('editURole').value;
+    if (currentUser.role !== 'super_admin' && (chosenRole === 'super_admin' || chosenRole === 'manager' || chosenRole === 'admin')) {
+        return alert('ليس لديك صلاحية تعيين هذه الصلاحية!');
+    }
+
     emp.name = document.getElementById('editUName').value.trim();
     emp.dept = document.getElementById('editUDept').value.trim();
     emp.fingerprint = newFp;
     emp.password = document.getElementById('editUPassword').value;
-    emp.role = document.getElementById('editURole').value;
+    emp.role = chosenRole;
     emp.buffet = document.getElementById('editUBuffet').value;
 
     if (currentUser.fingerprint === origFp) {
@@ -1118,7 +1327,15 @@ function saveEditedUser(e) {
 }
 
 function deleteUser(fp) {
-    if (currentUser.role === 'super_admin' && confirm('متأكد من الحذف؟')) {
+    if (!canManageUsersRole(currentUser.role)) return;
+    const emp = employees.find(e => e.fingerprint === fp);
+    if (!emp) return;
+
+    if (currentUser.role !== 'super_admin' && (emp.role === 'super_admin' || emp.role === 'manager' || emp.role === 'admin')) {
+        return alert('ليس لديك صلاحية حذف هذا الحساب!');
+    }
+
+    if (confirm('متأكد من الحذف؟')) {
         employees = employees.filter(e => e.fingerprint !== fp);
         saveData();
         updateUI();
