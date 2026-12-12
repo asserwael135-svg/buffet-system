@@ -10,18 +10,18 @@ const DEFAULT_SUGAR_OPTIONS = [
     'تلت معالق'
 ];
 
-let categories = JSON.parse(localStorage.getItem('buffet_categories_v10')) || [
+let categories = JSON.parse(localStorage.getItem('buffet_categories_v11')) || [
     { id: 1, name: 'مشروبات ساخنة', icon: '☕' },
     { id: 2, name: 'مشروبات باردة وعصائر', icon: '🧃' },
     { id: 3, name: 'مأكولات وسناكس', icon: '🥐' }
 ];
 
-let employees = JSON.parse(localStorage.getItem('buffet_emp_v10')) || [
+let employees = JSON.parse(localStorage.getItem('buffet_emp_v11')) || [
     { name: 'المدير العام', dept: 'الإدارة العليا', fingerprint: '000', password: '123', buffet: 'الكل', role: 'super_admin' },
     { name: 'مدير أليكس 1', dept: 'إدارة اليكس', fingerprint: '111', password: '123', buffet: 'Alex 1', role: 'manager' }
 ];
 
-let menuItems = JSON.parse(localStorage.getItem('buffet_menu_v10')) || [
+let menuItems = JSON.parse(localStorage.getItem('buffet_menu_v11')) || [
     { id: 1, name: 'شاي أحمر', category: 'مشروبات ساخنة', price: 10, icon: '☕', hasSugar: true, sugarOptions: [...DEFAULT_SUGAR_OPTIONS], hasMilk: true },
     { id: 2, name: 'قهوة', category: 'مشروبات ساخنة', price: 20, icon: '☕', hasSugar: true, sugarOptions: [...DEFAULT_SUGAR_OPTIONS], hasMilk: false },
     { id: 3, name: 'نسكافيه', category: 'مشروبات ساخنة', price: 25, icon: '🥛', hasSugar: true, sugarOptions: [...DEFAULT_SUGAR_OPTIONS], hasMilk: true },
@@ -29,11 +29,14 @@ let menuItems = JSON.parse(localStorage.getItem('buffet_menu_v10')) || [
     { id: 5, name: 'كرواسون', category: 'مأكولات وسناكس', price: 30, icon: '🥐', hasSugar: false, sugarOptions: [], hasMilk: false }
 ];
 
-let orders = JSON.parse(localStorage.getItem('buffet_orders_v10')) || [];
+let personalMenuItems = JSON.parse(localStorage.getItem('buffet_personal_menu_v11')) || [];
+
+let orders = JSON.parse(localStorage.getItem('buffet_orders_v11')) || [];
 
 function saveData() {
-    localStorage.setItem('buffet_categories_v10', JSON.stringify(categories));
-    localStorage.setItem('buffet_emp_v10', JSON.stringify(employees));
-    localStorage.setItem('buffet_menu_v10', JSON.stringify(menuItems));
-    localStorage.setItem('buffet_orders_v10', JSON.stringify(orders));
+    localStorage.setItem('buffet_categories_v11', JSON.stringify(categories));
+    localStorage.setItem('buffet_emp_v11', JSON.stringify(employees));
+    localStorage.setItem('buffet_menu_v11', JSON.stringify(menuItems));
+    localStorage.setItem('buffet_personal_menu_v11', JSON.stringify(personalMenuItems));
+    localStorage.setItem('buffet_orders_v11', JSON.stringify(orders));
 }
