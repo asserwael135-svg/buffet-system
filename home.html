@@ -28,10 +28,20 @@
     <main id="viewKiosk" class="hidden max-w-6xl mx-auto w-full p-4 md:p-6 flex-1 gap-6 grid grid-cols-1 lg:grid-cols-3">
         <div class="lg:col-span-2 space-y-6">
             <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden h-fit">
-                <div class="bg-slate-900 p-6 text-white">
+                <div class="bg-slate-900 p-6 text-white flex flex-wrap justify-between items-center gap-3">
                     <h2 class="text-2xl font-black">اطلب مشروبك أو وجبتك ☕</h2>
+                    <button type="button" onclick="openPersonalDrinkModal()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded-xl text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5">
+                        <i class="fas fa-star"></i> إضافة مشروبي الخاص
+                    </button>
                 </div>
+
                 <form onsubmit="handleEmployeeOrder(event)" class="p-6 space-y-5">
+                    <!-- اختيار الموقع / البوفيه للـ General Employee -->
+                    <div id="kioskBuffetSelectorWrapper" class="hidden bg-indigo-50 border border-indigo-200 p-4 rounded-2xl">
+                        <label class="block text-xs font-black text-indigo-900 mb-1.5"><i class="fas fa-map-marker-alt text-indigo-600"></i> اختر البوفيه / الموقع الحالي للطلب:</label>
+                        <select id="kioskTargetBuffet" class="w-full bg-white border border-indigo-300 p-3 rounded-xl font-bold text-sm text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+
                     <!-- أزرار فلترة التصنيفات -->
                     <div id="kioskCategoryTabs" class="flex gap-2 overflow-x-auto pb-2 border-b border-slate-100"></div>
 
@@ -60,9 +70,9 @@
                 </form>
             </div>
 
-            <!-- طلب زيارة (ضيافة) - متاح للمدير والسوبر أدمن فقط -->
+            <!-- طلب زيارة (ضيافة) - متاح للـ Super Admin و Admin و Manager Employee فقط -->
             <div id="guestRequestSection" class="hidden bg-orange-50 border border-orange-200 rounded-3xl p-6 shadow-sm">
-                <h3 class="font-black text-orange-800 text-lg mb-2"><i class="fas fa-bell"></i> طلب ضيافة لزيارة (للمديرين فقط)</h3>
+                <h3 class="font-black text-orange-800 text-lg mb-2"><i class="fas fa-bell"></i> طلب ضيافة لزيارة</h3>
                 <p class="text-xs text-orange-700 mb-4" id="guestDescText">اطلب أحد عمال البوفيه لمكتبك فوراً لوجود ضيوف.</p>
                 <div class="flex flex-col sm:flex-row gap-3">
                     <select id="guestBuffet" class="flex-1 bg-white border border-orange-300 p-3 rounded-xl outline-none font-bold text-sm"></select>
@@ -89,7 +99,7 @@
         <div id="buffetOrdersContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
     </main>
 
-    <!-- شاشة المدير -->
+    <!-- شاشة الإدارة -->
     <main id="viewManager" class="hidden max-w-7xl mx-auto w-full p-4 md:p-6 flex-1 space-y-6">
         <div class="flex border-b border-slate-200 gap-4 mb-6 flex-wrap">
             <button id="mgrTabDashboard" onclick="switchManagerTab('dashboard')" class="pb-3 text-base sm:text-lg font-black border-b-4 border-emerald-500 text-emerald-600">الإحصائيات والتقارير</button>
@@ -117,7 +127,6 @@
 
         <!-- 2. إدارة المنيو والتصنيفات (للسوبر أدمن فقط) -->
         <div id="managerMenuContent" class="hidden space-y-6">
-            <!-- شريط إدارة التصنيفات -->
             <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
                 <h3 class="font-black text-slate-800 text-lg">📂 إدارة التصنيفات (Categories)</h3>
                 <form onsubmit="handleAddCategory(event)" class="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
@@ -132,12 +141,10 @@
 
                     <input type="hidden" id="newCatIcon" value="🍽️">
 
-                    <!-- اختيار إيموجي للتصنيف -->
                     <div id="catEmojiSection" class="pt-1">
                         <div id="catEmojiPicker" class="grid grid-cols-8 sm:grid-cols-12 gap-1.5 bg-white p-2.5 rounded-xl border border-slate-200 max-h-32 overflow-y-auto"></div>
                     </div>
 
-                    <!-- رفع صورة للتصنيف من الجهاز -->
                     <div id="catImageSection" class="hidden flex items-center gap-4 bg-white p-3 rounded-xl border border-dashed border-orange-300">
                         <div id="catImagePreview" class="w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl overflow-hidden shrink-0">🖼️</div>
                         <div class="flex-1">
@@ -151,7 +158,6 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- نموذج إضافة صنف -->
                 <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 lg:col-span-1 h-fit">
                     <h3 class="font-black text-slate-800 mb-4 text-lg">إضافة مشروب أو مأكولات</h3>
                     <form onsubmit="handleAddMenuItem(event)" class="space-y-4">
@@ -168,7 +174,6 @@
                             <input type="number" id="addMPrice" min="0" placeholder="0" required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none focus:border-orange-500">
                         </div>
 
-                        <!-- اختيار شكل الصنف: إيموجي أو صورة من الجهاز -->
                         <div class="space-y-2">
                             <label class="block text-xs font-bold text-slate-500">شكل الصنف (أيكون أو صورة):</label>
                             <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
@@ -196,7 +201,6 @@
                                 <input type="checkbox" id="addMHasSugar" checked onchange="toggleSugarBuilder('add')" class="w-5 h-5 accent-orange-500 rounded">
                             </label>
 
-                            <!-- تخصيص درجات السكر لهذا المشروب -->
                             <div id="addMSugarOptionsWrap" class="pt-2 border-t border-slate-200 space-y-2">
                                 <span class="block text-[11px] font-bold text-slate-500">درجات السكر المتاحة لهذا الصنف:</span>
                                 <div id="addMSugarOptionsList" class="flex flex-wrap gap-1.5"></div>
@@ -215,7 +219,6 @@
                     </form>
                 </div>
 
-                <!-- عرض الأصناف مقسمة تحت التصنيفات -->
                 <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 lg:col-span-2">
                     <h3 class="font-black text-slate-800 mb-4 text-lg">الأصناف الحالية (مرتبة حسب التصنيف)</h3>
                     <div id="managerMenuGrid" class="space-y-6"></div>
@@ -223,7 +226,7 @@
             </div>
         </div>
 
-        <!-- 3. إدارة المستخدمين (للسوبر أدمن فقط) -->
+        <!-- 3. إدارة المستخدمين (للسوبر أدمن و Admin) -->
         <div id="managerUsersContent" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 lg:col-span-1 h-fit">
                 <h3 class="font-black text-slate-800 mb-4 text-lg">إضافة مستخدم جديد</h3>
@@ -233,10 +236,12 @@
                     <input type="text" id="addUFingerprint" placeholder="رقم البصمة" required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none">
                     <input type="text" id="addUPassword" placeholder="كلمة المرور" required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none">
                     <select id="addURole" class="w-full bg-slate-50 border p-3 rounded-xl text-sm font-bold outline-none">
-                        <option value="employee">موظف عادي</option>
-                        <option value="buffet">عامل بوفيه</option>
-                        <option value="manager">مدير بوفيه</option>
-                        <option value="super_admin">مدير عام (سوبر)</option>
+                        <option value="employee">Employee (موظف)</option>
+                        <option value="general_employee">General Employee (موظف متنقل)</option>
+                        <option value="manager_employee">Manager Employee (موظف بصلاحيات مدير)</option>
+                        <option value="buffet">Buffet (عامل بوفيه)</option>
+                        <option value="manager" class="super-only">Admin (مدير بوفيه)</option>
+                        <option value="super_admin" class="super-only">Super Admin (مدير عام)</option>
                     </select>
                     <div id="buffetSelectDiv"><select id="addUBuffet" class="w-full bg-slate-50 border p-3 rounded-xl text-sm font-bold outline-none"></select></div>
                     <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold p-3 rounded-xl shadow-md">إنشاء الحساب</button>
@@ -252,7 +257,67 @@
         </div>
     </main>
 
-    <!-- نافذة تعديل المستخدم (للسوبر أدمن) -->
+    <!-- نافذة إضافة مشروب خاص للموظف (يظهر عنده هو فقط) -->
+    <div id="personalDrinkModal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-slate-200 bg-orange-50 flex justify-between items-center">
+                <div>
+                    <h3 class="font-black text-lg text-slate-800">⭐ إضافة مشروبي الخاص</h3>
+                    <p class="text-[11px] text-orange-700 font-bold">هذا المشروب سيظهر في حسابك أنت فقط ولن يراه أي موظف آخر.</p>
+                </div>
+                <button onclick="closePersonalDrinkModal()" class="text-slate-400 hover:text-red-500 font-black text-2xl leading-none">&times;</button>
+            </div>
+            <form onsubmit="handleAddPersonalDrink(event)" class="p-6 space-y-4 overflow-y-auto">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">اسم مشروبك الخاص:</label>
+                    <input type="text" id="personalMName" placeholder="مثال: قهوة فرنساوي بالبندق، يانسون مخصوص..." required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none focus:border-orange-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">السعر (ج.م) - اتركه 0 لو خاماتك الخاصة:</label>
+                    <input type="number" id="personalMPrice" min="0" value="0" required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none focus:border-orange-500">
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-500">شكل المشروب (Emoji أو صورة من جهازك):</label>
+                    <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button type="button" id="personalModeEmojiBtn" onclick="switchIconInputMode('personal', 'emoji')" class="py-1.5 rounded-lg text-xs font-black bg-orange-500 text-white transition-all">😀 اختيار Emoji</button>
+                        <button type="button" id="personalModeImageBtn" onclick="switchIconInputMode('personal', 'image')" class="py-1.5 rounded-lg text-xs font-black text-slate-600 hover:bg-white transition-all">🖼️ رفع صورة</button>
+                    </div>
+                    <input type="hidden" id="personalMIcon" value="⭐">
+
+                    <div id="personalEmojiSection">
+                        <div id="personalEmojiPicker" class="grid grid-cols-6 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-32 overflow-y-auto"></div>
+                    </div>
+
+                    <div id="personalImageSection" class="hidden flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-dashed border-orange-300">
+                        <div id="personalImagePreview" class="w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-2xl overflow-hidden shrink-0">🖼️</div>
+                        <div class="flex-1 min-w-0">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">اختر صورة من جهازك:</label>
+                            <input type="file" id="personalMImageFile" accept="image/*" onchange="handleIconFileUpload(event, 'personalMIcon', 'personalImagePreview')" class="w-full text-[11px] text-slate-600 file:ml-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200 cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-sm font-bold text-slate-700">🍬 متاح اختيار السكر</span>
+                        <input type="checkbox" id="personalMHasSugar" checked class="w-5 h-5 accent-orange-500 rounded">
+                    </label>
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-sm font-bold text-slate-700">🥛 متاح إضافة حليب</span>
+                        <input type="checkbox" id="personalMHasMilk" checked class="w-5 h-5 accent-orange-500 rounded">
+                    </label>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button type="submit" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl text-sm shadow-md">حفظ في مشروباتي ⭐</button>
+                    <button type="button" onclick="closePersonalDrinkModal()" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 rounded-xl text-sm">إلغاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة تعديل المستخدم -->
     <div id="editUserModal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
             <div class="p-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
@@ -282,10 +347,12 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-500 mb-1">الصلاحية (الدور):</label>
                     <select id="editURole" class="w-full bg-slate-50 border p-3 rounded-xl text-sm font-bold outline-none">
-                        <option value="employee">موظف عادي</option>
-                        <option value="buffet">عامل بوفيه</option>
-                        <option value="manager">مدير بوفيه</option>
-                        <option value="super_admin">مدير عام (سوبر)</option>
+                        <option value="employee">Employee (موظف)</option>
+                        <option value="general_employee">General Employee (موظف متنقل)</option>
+                        <option value="manager_employee">Manager Employee (موظف بصلاحيات مدير)</option>
+                        <option value="buffet">Buffet (عامل بوفيه)</option>
+                        <option value="manager" class="super-only">Admin (مدير بوفيه)</option>
+                        <option value="super_admin" class="super-only">Super Admin (مدير عام)</option>
                     </select>
                 </div>
                 <div>
@@ -322,7 +389,6 @@
                     <input type="number" id="editMPrice" min="0" required class="w-full bg-slate-50 border p-3 rounded-xl text-sm outline-none">
                 </div>
 
-                <!-- تعديل شكل الصنف: إيموجي أو صورة -->
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-slate-500">شكل الصنف (أيكون أو صورة):</label>
                     <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
