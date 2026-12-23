@@ -68,14 +68,14 @@ window.BuffetAPI = (function () {
         buffet: 'Alex 1', managerBuffet: null, category: 'مشروبات ساخنة', item: 'شاي أحمر',
         price: 10, sugarVal: 'معلقتين', milkVal: 'بدون حليب', details: 'معلقتين - بدون حليب',
         notes: 'كوباية زجاج من فضلك', status: 'قيد الانتظار', isGuest: false,
-        createdAt: new Date().toISOString(), date: today, time: nowTimeStr()
+        createdAt: new Date().toISOString(), executedAt: null, date: today, time: nowTimeStr(), executedTime: '-'
       },
       {
         id: 102, userId: 2, employeeFp: '111', employee: 'مدير أليكس 1', dept: 'إدارة أليكس',
         buffet: 'Alex 1', managerBuffet: 'Alex 1', category: 'ضيافة', item: '🚨 ضيافة (لم يتم التسجيل بعد)',
         price: 0, sugarVal: 'غير متاح', milkVal: 'غير متاح', details: 'ضيافة مطلوبة في مكتب: مدير أليكس 1 (إدارة أليكس)',
         notes: '', status: 'قيد الانتظار', isGuest: true,
-        createdAt: new Date().toISOString(), date: today, time: nowTimeStr()
+        createdAt: new Date().toISOString(), executedAt: null, date: today, time: nowTimeStr(), executedTime: '-'
       }
     ]);
     localStorage.setItem(PREFIX + 'seeded', '1');
@@ -250,7 +250,7 @@ window.BuffetAPI = (function () {
         item: payload.isPersonal ? `${item.name} ⭐` : item.name,
         price: item.price, sugarVal, milkVal, details, notes: payload.notes || '',
         status: 'قيد الانتظار', isGuest: false,
-        createdAt: new Date().toISOString(), date: todayStr(), time: nowTimeStr()
+        createdAt: new Date().toISOString(), executedAt: null, date: todayStr(), time: nowTimeStr(), executedTime: '-'
       };
       const all = read('orders', []);
       all.unshift(order);
@@ -266,7 +266,7 @@ window.BuffetAPI = (function () {
         sugarVal: 'غير متاح', milkVal: 'غير متاح',
         details: `ضيافة مطلوبة في مكتب: ${user.name} (${user.dept})`, notes: '',
         status: 'قيد الانتظار', isGuest: true,
-        createdAt: new Date().toISOString(), date: todayStr(), time: nowTimeStr()
+        createdAt: new Date().toISOString(), executedAt: null, date: todayStr(), time: nowTimeStr(), executedTime: '-'
       };
       const all = read('orders', []);
       all.unshift(order);
@@ -274,7 +274,15 @@ window.BuffetAPI = (function () {
       return { order };
     },
     async updateOrderStatus(id, status) {
-      write('orders', read('orders', []).map((o) => o.id === id ? { ...o, status } : o));
+      write('orders', read('orders', []).map((o) => {
+        if (o.id !== id) return o;
+        const patch = { status };
+        if (status === 'جاهز للاستلام' || (status === 'تم الاستلام' && !o.executedAt)) {
+          patch.executedAt = new Date().toISOString();
+          patch.executedTime = nowTimeStr();
+        }
+        return { ...o, ...patch };
+      }));
       return { ok: true };
     },
     async completeGuestOrder(id, drinks) {
@@ -297,7 +305,8 @@ window.BuffetAPI = (function () {
           item: m.name, price: m.price, sugarVal, milkVal,
           details: ['ضيافة', allowSugar ? sugarVal : null, allowMilk ? milkVal : null].filter(Boolean).join(' - '),
           notes: d.notes || '', status: 'تم الاستلام', isGuest: true,
-          createdAt: orig.createdAt, date: orig.date, time: orig.time
+          createdAt: orig.createdAt, executedAt: new Date().toISOString(),
+          date: orig.date, time: orig.time, executedTime: nowTimeStr()
         };
       });
       all.splice(idx, 1, ...created);
@@ -307,9 +316,9 @@ window.BuffetAPI = (function () {
     downloadExport(dateFilter) {
       const user = getCurrentUser();
       const rows = filterOrders(user, dateFilter);
-      let csv = '\uFEFFالتاريخ,الوقت,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,السكر,حليب,السعر (ج.م),حالة الطلب\n';
+      let csv = '\uFEFFالتاريخ,ميعاد الطلب,ميعاد التنفيذ,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,السكر,حليب,السعر (ج.م),حالة الطلب\n';
       rows.forEach((o) => {
-        csv += [o.date, o.time, o.employee, o.dept, o.buffet, o.category, o.item, o.notes || '', o.sugarVal, o.milkVal, o.price, o.status].map(csvCell).join(',') + '\n';
+        csv += [o.date, o.time, o.executedTime || '-', o.employee, o.dept, o.buffet, o.category, o.item, o.notes || '', o.sugarVal, o.milkVal, o.price, o.status].map(csvCell).join(',') + '\n';
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');

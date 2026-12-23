@@ -93,9 +93,16 @@ BEGIN
         ),
         is_guest BIT NOT NULL DEFAULT 0,
         created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        executed_at DATETIME2 NULL,
         CONSTRAINT FK_orders_users FOREIGN KEY (user_id)
             REFERENCES dbo.users(id) ON DELETE SET NULL
     );
+END;
+
+-- Migration for existing BuffetDB tables
+IF COL_LENGTH('dbo.orders', 'executed_at') IS NULL
+BEGIN
+    ALTER TABLE dbo.orders ADD executed_at DATETIME2 NULL;
 END;
 
 IF OBJECT_ID('dbo.sessions', 'U') IS NULL

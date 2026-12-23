@@ -111,8 +111,10 @@ function mapOrderRow(row) {
     status: row.status,
     isGuest: Boolean(row.is_guest),
     createdAt: row.created_at,
+    executedAt: row.executed_at || null,
     date: formatDateLocal(row.created_at),
-    time: formatTimeLocal(row.created_at)
+    time: formatTimeLocal(row.created_at),
+    executedTime: row.executed_at ? formatTimeLocal(row.executed_at) : '-'
   };
 }
 
@@ -238,7 +240,7 @@ async function fetchOrdersForUser(pool, user, dateFilter) {
   const result = await request.query(`
     SELECT TOP 500
       id, user_id, employee_fp, employee_name, dept, buffet, manager_buffet,
-      category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at
+      category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at, executed_at
     FROM dbo.orders
     ${where}
     ORDER BY created_at DESC, id DESC
@@ -280,7 +282,7 @@ router.get('/bootstrap', requireAuth, asyncHandler(async (req, res) => {
       .input('empFp', sql.NVarChar(50), req.user.fingerprint)
       .query(`
         SELECT id, user_id, employee_fp, employee_name, dept, buffet, manager_buffet,
-               category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at
+               category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at, executed_at
         FROM dbo.orders
         WHERE employee_fp = @empFp AND status NOT IN (N'تم الاستلام', N'مرفوض')
         ORDER BY created_at DESC, id DESC
@@ -566,7 +568,7 @@ router.get('/orders', requireAuth, asyncHandler(async (req, res) => {
       .input('empFp', sql.NVarChar(50), req.user.fingerprint)
       .query(`
         SELECT id, user_id, employee_fp, employee_name, dept, buffet, manager_buffet,
-               category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at
+               category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at, executed_at
         FROM dbo.orders
         WHERE employee_fp = @empFp AND status NOT IN (N'تم الاستلام', N'مرفوض')
         ORDER BY created_at DESC, id DESC
@@ -733,10 +735,18 @@ router.patch('/orders/:id/status', requireAuth, asyncHandler(async (req, res) =>
     return res.status(403).json({ error: 'ليس لديك صلاحية تغيير حالة هذا الطلب' });
   }
 
-  await pool.request()
+  const request = pool.request()
     .input('id', sql.Int, id)
-    .input('status', sql.NVarChar(40), newStatus)
-    .query('UPDATE dbo.orders SET status = @status WHERE id = @id');
+    .input('status', sql.NVarChar(40), newStatus);
+
+  let executedClause = '';
+  if (newStatus === 'جاهز للاستلام') {
+    executedClause = ', executed_at = SYSDATETIME()';
+  } else if (newStatus === 'تم الاستلام') {
+    executedClause = ', executed_at = ISNULL(executed_at, SYSDATETIME())';
+  }
+
+  await request.query(`UPDATE dbo.orders SET status = @status${executedClause} WHERE id = @id`);
 
   broadcast({ type: 'orders', buffet: order.buffet }, (u) => u.role === 'super_admin' || u.buffet === order.buffet || u.fingerprint === order.employee_fp);
   res.json({ ok: true });
@@ -811,11 +821,11 @@ router.post('/orders/:id/guest-complete', requireAuth, requireRole((r) => r === 
         .query(`
           INSERT INTO dbo.orders (
             user_id, employee_fp, employee_name, dept, buffet, manager_buffet, category, item_name,
-            price, sugar_val, milk_val, details, notes, status, is_guest, created_at
+            price, sugar_val, milk_val, details, notes, status, is_guest, created_at, executed_at
           )
           VALUES (
             @userId, @empFp, @empName, @dept, @buffet, @managerBuffet, @category, @itemName,
-            @price, @sugarVal, @milkVal, @details, @notes, @status, 1, @createdAt
+            @price, @sugarVal, @milkVal, @details, @notes, @status, 1, @createdAt, SYSDATETIME()
           )
         `);
     }
@@ -852,11 +862,12 @@ router.get('/orders/export', requireAuth, requireRole(isAdminLikeRole), asyncHan
   };
 
   let csv = '\uFEFF';
-  csv += 'التاريخ,الوقت,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,كمية السكر (ملاعق),حليب,السعر (ج.م),حالة الطلب\n';
+  csv += 'التاريخ,ميعاد الطلب,ميعاد التنفيذ,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,كمية السكر (ملاعق),حليب,السعر (ج.م),حالة الطلب\n';
   for (const o of rows) {
     csv += [
       csvCell(o.date),
       csvCell(o.time),
+      csvCell(o.executedTime || '-'),
       csvCell(o.employee),
       csvCell(o.dept),
       csvCell(o.buffet),
