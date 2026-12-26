@@ -33,6 +33,8 @@ window.BuffetAPI = (function () {
       request('/api/auth/logout', { method: 'POST' }),
     me: () =>
       request('/api/auth/me'),
+    changePassword: (newPassword) =>
+      request('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ newPassword }) }),
     bootstrap: (date) =>
       request(`/api/bootstrap${date ? `?date=${encodeURIComponent(date)}` : ''}`),
     uploadImage: (dataUrl) =>

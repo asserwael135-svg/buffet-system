@@ -31,9 +31,7 @@ const config = {
   },
   seed: {
     superAdminFp: process.env.SEED_SUPER_ADMIN_FP || '000',
-    superAdminPass: process.env.SEED_SUPER_ADMIN_PASS || 'ChangeMe@000',
-    managerFp: process.env.SEED_MANAGER_FP || '111',
-    managerPass: process.env.SEED_MANAGER_PASS || 'ChangeMe@111'
+    superAdminPass: process.env.SEED_SUPER_ADMIN_PASS || '123'
   }
 };
 

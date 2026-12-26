@@ -15,7 +15,6 @@
     <link rel="stylesheet" href="./css/tailwind.css">
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
-    <div class="bg-amber-100 border-b border-amber-300 text-amber-900 text-center text-xs font-bold px-3 py-1.5">🧪 نسخة تجريبية للمعاينة (Demo Mode) — البيانات محفوظة في المتصفح فقط</div>
 
     <!-- Header -->
     <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50">
@@ -525,6 +524,31 @@
                 <button type="button" id="confirmModalYes" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 min-h-[46px] rounded-xl text-sm">تأكيد</button>
                 <button type="button" id="confirmModalNo" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 min-h-[46px] rounded-xl text-sm">إلغاء</button>
             </div>
+        </div>
+    </div>
+
+    <!-- نافذة تغيير كلمة المرور المؤقتة (إجبارية لأول دخول للحساب 000) -->
+    <div id="forcePasswordModal" class="hidden fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-[140] items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-orange-200 bg-orange-50 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-orange-500 text-white mx-auto flex items-center justify-center text-xl shadow mb-2">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3 class="font-black text-lg text-slate-800">تعيين كلمة مرور جديدة</h3>
+                <p class="text-xs text-orange-800 font-bold mt-1">هذا الدخول هو الأول بكلمة المرور المؤقتة (123). يجب تغييرها الآن ولن تعمل مرة أخرى بعد ذلك.</p>
+            </div>
+            <form id="forcePasswordForm" class="p-5 sm:p-6 space-y-4">
+                <div id="forcePassError" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold text-center"></div>
+                <div>
+                    <label for="forceNewPassword" class="block text-xs font-bold text-slate-600 mb-1">كلمة المرور الجديدة (6 أحرف على الأقل):</label>
+                    <input type="password" id="forceNewPassword" minlength="6" required autocomplete="new-password" class="w-full text-base md:text-sm bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-orange-500">
+                </div>
+                <div>
+                    <label for="forceConfirmPassword" class="block text-xs font-bold text-slate-600 mb-1">تأكيد كلمة المرور الجديدة:</label>
+                    <input type="password" id="forceConfirmPassword" minlength="6" required autocomplete="new-password" class="w-full text-base md:text-sm bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none focus:ring-2 focus:ring-orange-500">
+                </div>
+                <button type="submit" id="forcePassSubmitBtn" class="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-bold py-3.5 min-h-[48px] rounded-xl text-sm shadow-md">حفظ كلمة المرور والمتابعة</button>
+            </form>
         </div>
     </div>
 

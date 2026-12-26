@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f97316">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>تسجيل الدخول - نظام البوفيه (نسخة تجريبية)</title>
+    <title>تسجيل الدخول - نظام البوفيه</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f97316'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="./vendor/cairo/400.css">
     <link rel="stylesheet" href="./vendor/cairo/700.css">
@@ -14,13 +14,10 @@
     <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="./css/tailwind.css">
 </head>
-<body class="bg-gradient-to-br from-slate-100 to-slate-200 min-h-screen flex flex-col items-center justify-center p-4 gap-4">
+<body class="bg-gradient-to-br from-slate-100 to-slate-200 min-h-screen flex items-center justify-center p-4">
 
     <div class="bg-white/90 backdrop-blur-xl rounded-3xl p-6 sm:p-8 shadow-2xl border border-white max-w-md w-full">
-        <div class="text-center mb-6">
-            <span class="inline-block mb-3 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-xs font-black">
-                <i class="fas fa-flask"></i> نسخة تجريبية للمعاينة (Demo Mode)
-            </span>
+        <div class="text-center mb-7">
             <div class="bg-gradient-to-tr from-orange-500 to-red-500 w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-white text-3xl shadow-lg mb-4">
                 <i class="fas fa-mug-hot"></i>
             </div>
@@ -45,28 +42,8 @@
         </form>
     </div>
 
-    <!-- Quick Demo Account Picker for Preview Only -->
-    <div class="bg-white/80 backdrop-blur rounded-2xl p-4 border border-slate-200 shadow-sm max-w-md w-full text-xs">
-        <p class="font-black text-slate-700 mb-2 text-center">حسابات تجريبية (اضغط للتعبئة السريعة):</p>
-        <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-demo-fp="000" data-demo-pass="123" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-2.5 rounded-xl">مدير عام (000 / 123)</button>
-            <button type="button" data-demo-fp="111" data-demo-pass="123" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-2.5 rounded-xl">مدير بوفيه (111 / 123)</button>
-            <button type="button" data-demo-fp="222" data-demo-pass="123" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-2.5 rounded-xl">عامل بوفيه (222 / 123)</button>
-            <button type="button" data-demo-fp="333" data-demo-pass="123" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-2.5 rounded-xl">موظف (333 / 123)</button>
-            <button type="button" data-demo-fp="444" data-demo-pass="123" class="col-span-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-2.5 rounded-xl">موظف متنقل General Employee (444 / 123)</button>
-        </div>
-        <p class="text-[11px] text-slate-500 text-center mt-2">ملاحظة: نسخة المعاينة تحفظ البيانات في المتصفح فقط؛ النسخة الإنتاجية تعمل على خادم Node.js + SQL Server.</p>
-    </div>
-
     <script src="./js/demo-api.js"></script>
     <script>
-        document.querySelectorAll('[data-demo-fp]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                document.getElementById('loginFingerprint').value = btn.getAttribute('data-demo-fp');
-                document.getElementById('loginPassword').value = btn.getAttribute('data-demo-pass');
-            });
-        });
-
         (async function checkExistingSession() {
             try {
                 await window.BuffetAPI.me();

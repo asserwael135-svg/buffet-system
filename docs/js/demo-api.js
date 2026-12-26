@@ -3,7 +3,7 @@
  * without running Node.js or SQL Server. NOT used by the production Express server.
  */
 window.BuffetAPI = (function () {
-  const PREFIX = 'buffet_demo_v1_';
+  const PREFIX = 'buffet_demo_v2_';
   const SESSION_KEY = PREFIX + 'current_user';
 
   const DEFAULT_BUFFETS = [
@@ -48,11 +48,7 @@ window.BuffetAPI = (function () {
       { id: 3, name: 'مأكولات وسناكس', icon: '🥐' }
     ]);
     write('users', [
-      { id: 1, fingerprint: '000', password: '123', name: 'المدير العام', dept: 'الإدارة العليا', role: 'super_admin', buffet: 'الكل' },
-      { id: 2, fingerprint: '111', password: '123', name: 'مدير أليكس 1', dept: 'إدارة أليكس', role: 'manager', buffet: 'Alex 1' },
-      { id: 3, fingerprint: '222', password: '123', name: 'محمود عامل البوفيه', dept: 'البوفيه', role: 'buffet', buffet: 'Alex 1' },
-      { id: 4, fingerprint: '333', password: '123', name: 'أحمد علي', dept: 'الحسابات', role: 'employee', buffet: 'Alex 1' },
-      { id: 5, fingerprint: '444', password: '123', name: 'سارة حسن', dept: 'المبيعات', role: 'general_employee', buffet: 'Alex 1' }
+      { id: 1, fingerprint: '000', password: '123', name: 'المدير العام', dept: 'الإدارة العليا', role: 'super_admin', buffet: 'الكل', mustChangePassword: true }
     ]);
     write('menu', [
       { id: 1, categoryId: 1, category: 'مشروبات ساخنة', name: 'شاي أحمر', price: 10, icon: '☕', hasSugar: true, sugarOptions: [...DEFAULT_SUGAR], hasMilk: true },
@@ -62,22 +58,7 @@ window.BuffetAPI = (function () {
       { id: 5, categoryId: 3, category: 'مأكولات وسناكس', name: 'كرواسون', price: 30, icon: '🥐', hasSugar: false, sugarOptions: [], hasMilk: false }
     ]);
     write('personal', []);
-    write('orders', [
-      {
-        id: 101, userId: 4, employeeFp: '333', employee: 'أحمد علي', dept: 'الحسابات',
-        buffet: 'Alex 1', managerBuffet: null, category: 'مشروبات ساخنة', item: 'شاي أحمر',
-        price: 10, sugarVal: 'معلقتين', milkVal: 'بدون حليب', details: 'معلقتين - بدون حليب',
-        notes: 'كوباية زجاج من فضلك', status: 'قيد الانتظار', isGuest: false,
-        createdAt: new Date().toISOString(), executedAt: null, date: today, time: nowTimeStr(), executedTime: '-'
-      },
-      {
-        id: 102, userId: 2, employeeFp: '111', employee: 'مدير أليكس 1', dept: 'إدارة أليكس',
-        buffet: 'Alex 1', managerBuffet: 'Alex 1', category: 'ضيافة', item: '🚨 ضيافة (لم يتم التسجيل بعد)',
-        price: 0, sugarVal: 'غير متاح', milkVal: 'غير متاح', details: 'ضيافة مطلوبة في مكتب: مدير أليكس 1 (إدارة أليكس)',
-        notes: '', status: 'قيد الانتظار', isGuest: true,
-        createdAt: new Date().toISOString(), executedAt: null, date: today, time: nowTimeStr(), executedTime: '-'
-      }
-    ]);
+    write('orders', []);
     localStorage.setItem(PREFIX + 'seeded', '1');
   }
 
@@ -130,6 +111,19 @@ window.BuffetAPI = (function () {
     },
     async me() {
       return { user: getCurrentUser() };
+    },
+    async changePassword(newPassword) {
+      const user = getCurrentUser();
+      const pass = String(newPassword || '');
+      if (pass.length < 6) throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
+      if (user.mustChangePassword && pass === '123') {
+        throw new Error('لا يمكنك إعادة استخدام كلمة المرور المؤقتة، اختر كلمة مرور جديدة');
+      }
+      const list = read('users', []).map((u) => u.id === user.id ? { ...u, password: pass, mustChangePassword: false } : u);
+      write('users', list);
+      const updated = { ...user, mustChangePassword: false };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(updated));
+      return { ok: true };
     },
     async bootstrap(date) {
       const user = getCurrentUser();

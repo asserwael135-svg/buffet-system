@@ -89,11 +89,10 @@ async function initDatabase() {
     console.log(`[DB] Seeded ${DEFAULT_MENU_ITEMS.length} menu items.`);
   }
 
-  // Seed default accounts ONLY if users table is empty
+  // Seed ONE-TIME Super Admin account ONLY if users table is empty
   const userCount = (await pool.request().query('SELECT COUNT(*) AS cnt FROM dbo.users')).recordset[0].cnt;
   if (userCount === 0) {
     const superHash = hashPassword(config.seed.superAdminPass);
-    const mgrHash = hashPassword(config.seed.managerPass);
 
     await pool.request()
       .input('fp', sql.NVarChar(50), config.seed.superAdminFp)
@@ -103,23 +102,11 @@ async function initDatabase() {
       .input('role', sql.NVarChar(30), 'super_admin')
       .input('buffet', sql.NVarChar(100), 'الكل')
       .query(`
-        INSERT INTO dbo.users (fingerprint, name, dept, password_hash, role, buffet)
-        VALUES (@fp, @name, @dept, @hash, @role, @buffet)
+        INSERT INTO dbo.users (fingerprint, name, dept, password_hash, role, buffet, must_change_password)
+        VALUES (@fp, @name, @dept, @hash, @role, @buffet, 1)
       `);
 
-    await pool.request()
-      .input('fp', sql.NVarChar(50), config.seed.managerFp)
-      .input('name', sql.NVarChar(150), 'مدير أليكس 1')
-      .input('dept', sql.NVarChar(150), 'إدارة اليكس')
-      .input('hash', sql.NVarChar(255), mgrHash)
-      .input('role', sql.NVarChar(30), 'manager')
-      .input('buffet', sql.NVarChar(100), 'Alex 1')
-      .query(`
-        INSERT INTO dbo.users (fingerprint, name, dept, password_hash, role, buffet)
-        VALUES (@fp, @name, @dept, @hash, @role, @buffet)
-      `);
-
-    console.warn(`[DB] Seeded initial admin accounts (FP: ${config.seed.superAdminFp}, ${config.seed.managerFp}). Change their passwords immediately!`);
+    console.warn(`[DB] Seeded one-time Super Admin account (FP: ${config.seed.superAdminFp}). Password change is forced on first login.`);
   }
 }
 

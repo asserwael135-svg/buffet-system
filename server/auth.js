@@ -125,15 +125,24 @@ async function getUserFromRequest(req) {
   const result = await pool.request()
     .input('tokenHash', sql.Char(64), hashToken(token))
     .query(`
-      SELECT u.id, u.fingerprint, u.name, u.dept, u.role, u.buffet
+      SELECT u.id, u.fingerprint, u.name, u.dept, u.role, u.buffet, u.must_change_password
       FROM dbo.sessions s
       INNER JOIN dbo.users u ON u.id = s.user_id
       WHERE s.token_hash = @tokenHash AND s.expires_at > SYSDATETIME()
     `);
 
   if (result.recordset.length === 0) return null;
+  const row = result.recordset[0];
   req.sessionToken = token;
-  return result.recordset[0];
+  return {
+    id: row.id,
+    fingerprint: row.fingerprint,
+    name: row.name,
+    dept: row.dept,
+    role: row.role,
+    buffet: row.buffet,
+    mustChangePassword: Boolean(row.must_change_password)
+  };
 }
 
 async function requireAuth(req, res, next) {

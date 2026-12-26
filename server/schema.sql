@@ -32,9 +32,16 @@ BEGIN
             role IN ('super_admin', 'manager', 'admin', 'manager_employee', 'buffet', 'general_employee', 'employee')
         ),
         buffet NVARCHAR(100) NOT NULL,
+        must_change_password BIT NOT NULL DEFAULT 0,
         created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
+END;
+
+-- Migration for existing BuffetDB tables
+IF COL_LENGTH('dbo.users', 'must_change_password') IS NULL
+BEGIN
+    ALTER TABLE dbo.users ADD must_change_password BIT NOT NULL DEFAULT 0;
 END;
 
 IF OBJECT_ID('dbo.menu_items', 'U') IS NULL

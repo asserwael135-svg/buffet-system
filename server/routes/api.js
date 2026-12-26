@@ -177,7 +177,7 @@ router.post('/auth/login', asyncHandler(async (req, res) => {
   const pool = await getPool();
   const result = await pool.request()
     .input('fp', sql.NVarChar(50), fingerprint)
-    .query('SELECT id, fingerprint, name, dept, password_hash, role, buffet FROM dbo.users WHERE fingerprint = @fp');
+    .query('SELECT id, fingerprint, name, dept, password_hash, role, buffet, must_change_password FROM dbo.users WHERE fingerprint = @fp');
 
   const user = result.recordset[0];
   if (!user || !verifyPassword(password, user.password_hash)) {
@@ -196,9 +196,28 @@ router.post('/auth/login', asyncHandler(async (req, res) => {
       name: user.name,
       dept: user.dept,
       role: user.role,
-      buffet: user.buffet
+      buffet: user.buffet,
+      mustChangePassword: Boolean(user.must_change_password)
     }
   });
+}));
+
+router.post('/auth/change-password', requireAuth, asyncHandler(async (req, res) => {
+  const newPassword = String(req.body?.newPassword || '');
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل' });
+  }
+  if (req.user.mustChangePassword && newPassword === config.seed.superAdminPass) {
+    return res.status(400).json({ error: 'لا يمكنك إعادة استخدام كلمة المرور المؤقتة، اختر كلمة مرور جديدة' });
+  }
+
+  const pool = await getPool();
+  await pool.request()
+    .input('id', sql.Int, req.user.id)
+    .input('hash', sql.NVarChar(255), hashPassword(newPassword))
+    .query('UPDATE dbo.users SET password_hash = @hash, must_change_password = 0, updated_at = SYSDATETIME() WHERE id = @id');
+
+  return res.json({ ok: true });
 }));
 
 router.post('/auth/logout', asyncHandler(async (req, res) => {
@@ -211,6 +230,26 @@ router.post('/auth/logout', asyncHandler(async (req, res) => {
 
 router.get('/auth/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
+});
+
+// Enforce one-time password change server-side before allowing any non-auth actions
+router.use((req, res, next) => {
+  if (
+    req.path === '/auth/login' ||
+    req.path === '/auth/logout' ||
+    req.path === '/auth/me' ||
+    req.path === '/auth/change-password' ||
+    req.path === '/bootstrap' ||
+    req.path === '/events'
+  ) {
+    return next();
+  }
+  return requireAuth(req, res, () => {
+    if (req.user && req.user.mustChangePassword) {
+      return res.status(403).json({ error: 'يجب تغيير كلمة المرور المؤقتة أولاً قبل المتابعة' });
+    }
+    return next();
+  });
 });
 
 /* ==================== REAL-TIME SSE ==================== */

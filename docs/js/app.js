@@ -208,7 +208,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         editSugarBuilderState = { all: [...defaultSugarOptions], selected: [...defaultSugarOptions] };
 
         initUIForRole();
-        connectRealTimeEvents();
+        if (currentUser.mustChangePassword) {
+            openModal('forcePasswordModal');
+        } else {
+            connectRealTimeEvents();
+        }
     } catch (err) {
         if (!window.location.pathname.endsWith('index.html')) {
             showToast(err.message || 'تعذر تحميل البيانات من الخادم', 'error');
@@ -373,6 +377,7 @@ async function refreshUsers() {
 
 function bindStaticEvents() {
     document.getElementById('logoutBtn')?.addEventListener('click', logout);
+    document.getElementById('forcePasswordForm')?.addEventListener('submit', handleForcePasswordChange);
     document.getElementById('openPersonalDrinkBtn')?.addEventListener('click', openPersonalDrinkModal);
     document.getElementById('employeeOrderForm')?.addEventListener('submit', handleEmployeeOrder);
     document.getElementById('sendGuestAlertBtn')?.addEventListener('click', sendGuestAlert);
@@ -526,6 +531,41 @@ function bindStaticEvents() {
         const delBtn = e.target.closest('[data-delete-user-id]');
         if (delBtn) { deleteUser(Number(delBtn.getAttribute('data-delete-user-id'))); }
     });
+}
+
+async function handleForcePasswordChange(e) {
+    e.preventDefault();
+    const errBox = document.getElementById('forcePassError');
+    const btn = document.getElementById('forcePassSubmitBtn');
+    const newPass = document.getElementById('forceNewPassword').value;
+    const confirmPass = document.getElementById('forceConfirmPassword').value;
+
+    errBox.classList.add('hidden');
+    if (newPass.length < 6) {
+        errBox.textContent = 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل';
+        errBox.classList.remove('hidden');
+        return;
+    }
+    if (newPass !== confirmPass) {
+        errBox.textContent = 'كلمة المرور غير متطابقة، يرجى التأكد';
+        errBox.classList.remove('hidden');
+        return;
+    }
+
+    btn.disabled = true;
+    try {
+        await API.changePassword(newPass);
+        currentUser.mustChangePassword = false;
+        closeModal('forcePasswordModal');
+        document.getElementById('forcePasswordForm').reset();
+        showToast('تم تعيين كلمة المرور الجديدة بنجاح ✅');
+        connectRealTimeEvents();
+    } catch (err) {
+        errBox.textContent = err.message || 'تعذر تغيير كلمة المرور';
+        errBox.classList.remove('hidden');
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 async function logout() {
