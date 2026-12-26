@@ -4,7 +4,7 @@ const express = require('express');
 const config = require('./config');
 const { initDatabase } = require('./initDb');
 const { cleanupExpiredSessions } = require('./auth');
-const { closePool } = require('./db');
+const { closePool, getPool } = require('./db');
 const apiRouter = require('./routes/api');
 
 const app = express();
@@ -21,17 +21,31 @@ app.use((_req, res, next) => {
 
 app.use(express.json({ limit: '1mb' }));
 
-// Health endpoint for server monitoring
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', time: new Date().toISOString() });
+// Prevent stale browser caching of JSON API responses (SSE sets its own headers)
+app.use('/api', (req, res, next) => {
+  if (req.path !== '/events') res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
+// Health endpoint for server monitoring (verifies SQL Server connectivity)
+app.get('/api/health', async (_req, res) => {
+  try {
+    const pool = await getPool();
+    await pool.request().query('SELECT 1 AS ok');
+    res.json({ status: 'ok', db: 'connected', time: new Date().toISOString() });
+  } catch (err) {
+    res.status(503).json({ status: 'error', db: 'disconnected', message: err.message });
+  }
 });
 
 // REST API
 app.use('/api', apiRouter);
 
-// Serve uploaded images safely
+// Serve uploaded images safely (clean 404 when missing)
 fs.mkdirSync(config.uploadDir, { recursive: true });
-app.use('/uploads', express.static(config.uploadDir, { fallthrough: false, maxAge: '7d' }));
+app.use('/uploads', express.static(config.uploadDir, { maxAge: '7d' }), (_req, res) => {
+  res.status(404).end();
+});
 
 // Serve self-hosted fonts & icons (works completely offline on company LAN)
 app.use('/vendor/cairo', express.static(path.join(ROOT, 'node_modules', '@fontsource', 'cairo'), { maxAge: '30d' }));
@@ -79,6 +93,9 @@ async function start() {
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  process.on('unhandledRejection', (err) => {
+    console.error('[Process] Unhandled rejection:', err);
+  });
 }
 
 start();

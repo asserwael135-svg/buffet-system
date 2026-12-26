@@ -151,7 +151,7 @@ function isImageIcon(icon) {
 
 function renderIconHtml(icon, imgSizeClass = 'w-6 h-6') {
     if (isImageIcon(icon)) {
-        return `<img src="${escapeHtml(icon)}" alt="icon" class="${imgSizeClass} object-cover rounded-lg inline-block shrink-0">`;
+        return `<img src="${escapeHtml(icon)}" alt="icon" loading="lazy" decoding="async" class="${imgSizeClass} object-cover rounded-lg inline-block shrink-0">`;
     }
     return `<span class="inline-flex items-center justify-center leading-none">${escapeHtml(icon || '🍽️')}</span>`;
 }
@@ -453,6 +453,18 @@ function bindStaticEvents() {
         modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(id); });
     });
 
+    // Close topmost open modal on Escape key (desktop accessibility)
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        for (const id of ['guestOrderModal', 'editMenuModal', 'editUserModal', 'personalDrinkModal']) {
+            const modal = document.getElementById(id);
+            if (modal && !modal.classList.contains('hidden')) {
+                closeModal(id);
+                break;
+            }
+        }
+    });
+
     // Delegated click handlers (zero XSS / quote issues)
     document.getElementById('kioskCategoryTabs')?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-cat-name]');
@@ -604,7 +616,7 @@ function switchKioskTab(tabName) {
 
 function buildKioskItemVisual(icon) {
     if (isImageIcon(icon)) {
-        return `<div class="w-16 h-16 mx-auto mb-2 rounded-2xl overflow-hidden border border-slate-100 shadow-sm"><img src="${escapeHtml(icon)}" alt="item" class="w-full h-full object-cover"></div>`;
+        return `<div class="w-16 h-16 mx-auto mb-2 rounded-2xl overflow-hidden border border-slate-100 shadow-sm"><img src="${escapeHtml(icon)}" alt="item" loading="lazy" decoding="async" class="w-full h-full object-cover"></div>`;
     }
     return `<div class="text-3xl mb-1">${escapeHtml(icon || '☕')}</div>`;
 }
@@ -778,13 +790,18 @@ async function handleEmployeeOrder(e) {
 
 async function sendGuestAlert() {
     if (!isAdminLikeRole(currentUser.role)) return;
+    const btn = document.getElementById('sendGuestAlertBtn');
+    if (btn?.disabled) return;
     const selectedBuffet = document.getElementById('guestBuffet').value;
+    if (btn) btn.disabled = true;
     try {
         await API.createGuestAlert(selectedBuffet);
         await refreshOrders();
         showToast(`تم إرسال طلب الضيافة إلى ${selectedBuffet} مباشرة!`);
     } catch (err) {
         showToast(err.message, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -868,6 +885,7 @@ function renderBuffetQueue() {
 
     const queue = orders.filter((o) => o.buffet === currentUser.buffet && !['جاهز للاستلام', 'تم الاستلام', 'مرفوض'].includes(o.status));
     if (countBadge) countBadge.textContent = `${queue.length} طلب`;
+    document.title = queue.length > 0 ? `(${queue.length}) شاشة البوفيه - البوفيه الذكي` : 'الرئيسية - البوفيه الذكي';
 
     if (queue.length === 0) {
         container.innerHTML = '<div class="col-span-full text-center py-12 text-slate-400 font-bold text-lg border-2 border-dashed border-slate-200 rounded-3xl">لا توجد طلبات جديدة ☕</div>';
@@ -1013,6 +1031,8 @@ function updateGuestItemOptions(index) {
 
 async function submitGuestOrder() {
     if (!currentGuestOrderId) return;
+    const btn = document.getElementById('saveGuestOrderBtn');
+    if (btn?.disabled) return;
     const count = parseInt(document.getElementById('guestDrinkCount').value, 10);
     const drinks = [];
 
@@ -1027,6 +1047,7 @@ async function submitGuestOrder() {
         });
     }
 
+    if (btn) btn.disabled = true;
     try {
         await API.completeGuestOrder(currentGuestOrderId, drinks);
         closeModal('guestOrderModal');
@@ -1034,6 +1055,8 @@ async function submitGuestOrder() {
         showToast('تم تسجيل مشروبات الضيافة وإنهاء الطلب ✅');
     } catch (err) {
         showToast(err.message, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -1412,7 +1435,7 @@ function renderManagerMenuItemCard(item) {
     const sugarCount = (item.sugarOptions && item.sugarOptions.length > 0) ? item.sugarOptions.length : defaultSugarOptions.length;
 
     const visualHtml = isImageIcon(item.icon)
-        ? `<img src="${escapeHtml(item.icon)}" alt="${escapeHtml(item.name)}" class="w-12 h-12 object-cover rounded-xl border border-slate-200 shadow-sm shrink-0">`
+        ? `<img src="${escapeHtml(item.icon)}" alt="${escapeHtml(item.name)}" loading="lazy" decoding="async" class="w-12 h-12 object-cover rounded-xl border border-slate-200 shadow-sm shrink-0">`
         : `<span class="text-3xl bg-white p-2 rounded-xl border border-slate-200 shadow-sm shrink-0">${escapeHtml(item.icon)}</span>`;
 
     return `
@@ -1553,7 +1576,11 @@ function renderManagerDashboard() {
             <td class="p-3 font-bold ${o.isGuest ? 'text-red-600' : ''}">${escapeHtml(o.item)} <span class="block text-[10px] text-slate-400">${escapeHtml(o.details)}</span></td>
             <td class="p-3 text-xs text-orange-600 font-bold">${escapeHtml(o.notes || '-')}</td>
             <td class="p-3 font-bold text-emerald-600 whitespace-nowrap">${o.price} ج.م</td>
-            <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(o.date)} <span class="block text-slate-400">${escapeHtml(o.time)}</span></td>
+            <td class="p-3 text-xs whitespace-nowrap">
+                <div class="font-bold text-slate-700">${escapeHtml(o.date)}</div>
+                <div class="text-slate-500">طلب: ${escapeHtml(o.time)}</div>
+                <div class="text-emerald-600 font-bold">تنفيذ: ${escapeHtml(o.executedTime || '-')}</div>
+            </td>
             <td class="p-3 whitespace-nowrap"><span class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">${escapeHtml(o.status)}</span></td>
         </tr>
     `).join('');

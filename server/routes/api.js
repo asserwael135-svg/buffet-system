@@ -133,8 +133,41 @@ function asyncHandler(fn) {
 
 /* ==================== AUTH ==================== */
 
+// Simple in-memory sliding-window rate limiter for login brute-force protection
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 15;
+
+function getClientIp(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+}
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) {
+    return true;
+  }
+  return entry.count < LOGIN_MAX_ATTEMPTS;
+}
+
+function recordLoginFailure(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.set(ip, { count: 1, firstAt: now });
+  } else {
+    entry.count += 1;
+  }
+}
+
 router.post('/auth/login', asyncHandler(async (req, res) => {
-  const fingerprint = String(req.body?.fingerprint || '').trim();
+  const ip = getClientIp(req);
+  if (!checkLoginRateLimit(ip)) {
+    return res.status(429).json({ error: 'محاولات دخول كثيرة جداً، يرجى الانتظار 15 دقيقة والمحاولة مرة أخرى' });
+  }
+
+  const fingerprint = String(req.body?.fingerprint || '').trim().slice(0, 50);
   const password = String(req.body?.password || '');
 
   if (!fingerprint || !password) {
@@ -148,9 +181,11 @@ router.post('/auth/login', asyncHandler(async (req, res) => {
 
   const user = result.recordset[0];
   if (!user || !verifyPassword(password, user.password_hash)) {
+    recordLoginFailure(ip);
     return res.status(401).json({ error: 'رقم البصمة أو كلمة المرور غير صحيحة' });
   }
 
+  loginAttempts.delete(ip);
   const token = await createSession(user.id);
   setSessionCookie(res, token);
 
@@ -209,7 +244,8 @@ router.post('/uploads/image', requireAuth, asyncHandler(async (req, res) => {
 
 /* ==================== BOOTSTRAP ==================== */
 
-async function fetchOrdersForUser(pool, user, dateFilter) {
+async function fetchOrdersForUser(pool, user, dateFilter, maxRows = 500) {
+  const safeTop = Math.min(Math.max(1, parseInt(maxRows, 10) || 500), 25000);
   const request = pool.request();
   const conditions = [];
 
@@ -238,7 +274,7 @@ async function fetchOrdersForUser(pool, user, dateFilter) {
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const result = await request.query(`
-    SELECT TOP 500
+    SELECT TOP ${safeTop}
       id, user_id, employee_fp, employee_name, dept, buffet, manager_buffet,
       category, item_name, price, sugar_val, milk_val, details, notes, status, is_guest, created_at, executed_at
     FROM dbo.orders
@@ -765,7 +801,7 @@ router.post('/orders/:id/guest-complete', requireAuth, requireRole((r) => r === 
   try {
     const orig = (await new sql.Request(tx)
       .input('id', sql.Int, id)
-      .query('SELECT * FROM dbo.orders WHERE id = @id AND is_guest = 1')).recordset[0];
+      .query(`SELECT * FROM dbo.orders WHERE id = @id AND is_guest = 1 AND status <> N'تم الاستلام'`)).recordset[0];
     if (!orig) {
       await tx.rollback();
       return res.status(404).json({ error: 'طلب الضيافة غير موجود أو تم تسجيله بالفعل' });
@@ -845,7 +881,7 @@ router.get('/orders/export', requireAuth, requireRole(isAdminLikeRole), asyncHan
   const pool = await getPool();
   const today = formatDateLocal(new Date());
   const dateFilter = String(req.query.date || today);
-  const rows = await fetchOrdersForUser(pool, req.user, dateFilter);
+  const rows = await fetchOrdersForUser(pool, req.user, dateFilter, 25000);
 
   const sugarToNum = (s) => {
     const map = {

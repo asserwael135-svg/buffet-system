@@ -316,15 +316,24 @@ window.BuffetAPI = (function () {
     downloadExport(dateFilter) {
       const user = getCurrentUser();
       const rows = filterOrders(user, dateFilter);
-      let csv = '\uFEFFالتاريخ,ميعاد الطلب,ميعاد التنفيذ,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,السكر,حليب,السعر (ج.م),حالة الطلب\n';
+      const sugarToNum = (s) => {
+        const map = {
+          'بدون سكر': 0, 'نص معلقة': 0.5, 'معلقة': 1, 'معلقة ونص': 1.5,
+          'معلقتين': 2, 'معلقتين ونص': 2.5, 'تلت معالق': 3, 'غير متاح': '-'
+        };
+        return Object.prototype.hasOwnProperty.call(map, s) ? map[s] : (s || '-');
+      };
+      let csv = '\uFEFFالتاريخ,ميعاد الطلب,ميعاد التنفيذ,اسم الموظف,الإدارة,البوفيه,التصنيف,الصنف,ملاحظات,كمية السكر (ملاعق),حليب,السعر (ج.م),حالة الطلب\n';
       rows.forEach((o) => {
-        csv += [o.date, o.time, o.executedTime || '-', o.employee, o.dept, o.buffet, o.category, o.item, o.notes || '', o.sugarVal, o.milkVal, o.price, o.status].map(csvCell).join(',') + '\n';
+        csv += [o.date, o.time, o.executedTime || '-', o.employee, o.dept, o.buffet, o.category, o.item, o.notes || '', sugarToNum(o.sugarVal), o.milkVal || '-', o.price, o.status].map(csvCell).join(',') + '\n';
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `buffet-demo-report-${dateFilter}.csv`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     async getUsers() { return { users: read('users', []).map(stripPass) }; },
     async createUser(payload) {
